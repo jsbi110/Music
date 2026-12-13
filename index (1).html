@@ -1,0 +1,1907 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Music</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <style>
+    body {
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Noto Sans KR", sans-serif;
+    }
+    input[type="range"] {
+      cursor: pointer;
+    }
+    .drop-active {
+      outline: 2px dashed #262626;
+      outline-offset: -2px;
+      background-color: #f5f5f5;
+    }
+  </style>
+</head>
+<body class="bg-white text-neutral-900 min-h-screen p-4 sm:p-6">
+  <main id="playerRoot" class="max-w-2xl mx-auto space-y-4">
+    <!-- 현재 재생 정보 -->
+    <section class="border border-neutral-300 p-3 bg-neutral-50 rounded space-y-1.5">
+      <div class="text-xs text-neutral-500">현재 재생 중</div>
+      <div id="nowPlayingTitle" class="text-sm font-semibold break-all">트랙 없음</div>
+      <div id="nowPlayingSrc" class="text-xs text-neutral-500 break-all">-</div>
+      <div id="statusMessage" role="status" aria-live="polite" class="text-xs text-red-700 min-h-[1rem] break-words"></div>
+    </section>
+
+    <!-- 재생 컨트롤 -->
+    <section class="border border-neutral-300 p-3 rounded space-y-3">
+      <div class="space-y-1">
+        <input
+          id="seekBar"
+          type="range"
+          min="0"
+          max="100"
+          value="0"
+          step="0.1"
+          class="w-full"
+          aria-label="재생 위치 이동"
+        >
+        <div class="flex justify-between text-xs text-neutral-600 tabular-nums">
+          <span id="currentTime">00:00</span>
+          <span id="durationTime">00:00</span>
+        </div>
+      </div>
+
+      <div class="flex flex-wrap items-center gap-2">
+        <button
+          id="prevBtn"
+          type="button"
+          class="px-3 py-2 text-sm border border-neutral-400 bg-neutral-100 hover:bg-neutral-200 rounded"
+        >
+          이전
+        </button>
+        <button
+          id="playPauseBtn"
+          type="button"
+          class="px-4 py-2 text-sm font-semibold border border-neutral-700 bg-neutral-800 text-white hover:bg-neutral-700 rounded"
+        >
+          재생
+        </button>
+        <button
+          id="nextBtn"
+          type="button"
+          class="px-3 py-2 text-sm border border-neutral-400 bg-neutral-100 hover:bg-neutral-200 rounded"
+        >
+          다음
+        </button>
+        <button
+          id="shuffleBtn"
+          type="button"
+          aria-pressed="false"
+          class="px-3 py-2 text-sm border border-neutral-400 bg-white hover:bg-neutral-100 rounded"
+        >
+          셔플: 끔
+        </button>
+        <button
+          id="repeatBtn"
+          type="button"
+          class="px-3 py-2 text-sm border border-neutral-400 bg-white hover:bg-neutral-100 rounded"
+        >
+          반복: 끔
+        </button>
+      </div>
+
+      <div class="flex items-center gap-3 pt-1">
+        <button
+          id="muteBtn"
+          type="button"
+          class="px-2.5 py-1.5 text-xs border border-neutral-400 bg-neutral-100 hover:bg-neutral-200 rounded"
+        >
+          음소거
+        </button>
+        <label for="volumeBar" class="text-xs text-neutral-600">볼륨</label>
+        <input
+          id="volumeBar"
+          type="range"
+          min="0"
+          max="1"
+          step="0.01"
+          value="0.8"
+          class="w-32 sm:w-44"
+        >
+        <span id="volumeLabel" class="text-xs text-neutral-600 tabular-nums w-10">80%</span>
+      </div>
+    </section>
+
+    <!-- 로컬 파일/폴더, 같은 폴더 playlist.json/경로, GitHub 저장소 로더 -->
+    <section id="loaderSection" class="border border-neutral-300 p-3 rounded space-y-3">
+      <div class="flex flex-wrap gap-2">
+        <label class="px-3 py-2 text-xs border border-neutral-400 bg-neutral-100 hover:bg-neutral-200 rounded cursor-pointer">
+          파일 선택
+          <input
+            id="filePicker"
+            type="file"
+            accept="audio/*,.mp3,.wav,.ogg,.oga,.opus,.m4a,.flac,.aac,.webm"
+            multiple
+            class="hidden"
+          >
+        </label>
+        <label class="px-3 py-2 text-xs border border-neutral-400 bg-neutral-100 hover:bg-neutral-200 rounded cursor-pointer">
+          폴더 선택
+          <input
+            id="folderPicker"
+            type="file"
+            webkitdirectory
+            directory
+            multiple
+            class="hidden"
+          >
+        </label>
+        <button
+          id="loadPlaylistJsonBtn"
+          type="button"
+          class="px-3 py-2 text-xs border border-neutral-400 bg-neutral-100 hover:bg-neutral-200 rounded"
+        >
+          playlist.json 불러오기
+        </button>
+        <button
+          id="clearPlaylistBtn"
+          type="button"
+          class="px-3 py-2 text-xs border border-neutral-400 bg-white hover:bg-neutral-100 rounded"
+        >
+          목록 비우기
+        </button>
+      </div>
+
+      <!-- 같은 폴더 상대 경로 입력 및 확인 -->
+      <form id="sameFolderForm" class="flex flex-col sm:flex-row gap-2">
+        <input
+          id="candidatePathsInput"
+          type="text"
+          placeholder="상대 경로 (예: song.mp3, folder/track.ogg)"
+          aria-label="상대 경로 입력"
+          class="flex-1 px-2.5 py-1.5 text-xs border border-neutral-400 rounded bg-white"
+        >
+        <button
+          id="addPathBtn"
+          type="submit"
+          class="px-3 py-1.5 text-xs font-semibold border border-neutral-700 bg-neutral-800 text-white hover:bg-neutral-700 rounded shrink-0"
+        >
+          경로 추가
+        </button>
+      </form>
+
+      <!-- GitHub Owner / Repo / Branch / Folder 검색 및 로드 -->
+      <div class="border-t border-neutral-200 pt-3 space-y-2">
+        <form id="githubSearchForm" class="grid grid-cols-1 sm:grid-cols-3 gap-2">
+          <input
+            id="ghOwnerInput"
+            type="text"
+            placeholder="Owner 또는 검색어"
+            aria-label="GitHub Owner 또는 검색어"
+            class="px-2.5 py-1.5 text-xs border border-neutral-400 rounded bg-white"
+          >
+          <input
+            id="ghRepoInput"
+            type="text"
+            placeholder="Repo 이름"
+            aria-label="GitHub Repo 이름"
+            class="px-2.5 py-1.5 text-xs border border-neutral-400 rounded bg-white"
+          >
+          <div class="flex gap-1.5">
+            <button
+              id="ghSearchBtn"
+              type="submit"
+              class="flex-1 px-2.5 py-1.5 text-xs font-semibold border border-neutral-700 bg-neutral-800 text-white hover:bg-neutral-700 rounded"
+            >
+              저장소 검색
+            </button>
+            <button
+              id="ghLoadAudioBtn"
+              type="button"
+              class="px-2.5 py-1.5 text-xs border border-neutral-400 bg-neutral-100 hover:bg-neutral-200 rounded shrink-0"
+            >
+              음악 불러오기
+            </button>
+          </div>
+        </form>
+
+        <div class="flex flex-wrap items-center gap-2">
+          <select
+            id="ghRepoSelect"
+            aria-label="검색된 저장소 선택"
+            class="flex-1 min-w-[160px] px-2 py-1.5 text-xs border border-neutral-400 rounded bg-white"
+          >
+            <option value="">저장소 목록</option>
+          </select>
+          <select
+            id="ghBranchSelect"
+            aria-label="브랜치 선택"
+            class="px-2 py-1.5 text-xs border border-neutral-400 rounded bg-white"
+          >
+            <option value="">기본 브랜치</option>
+          </select>
+          <input
+            id="ghPathInput"
+            type="text"
+            placeholder="폴더 경로"
+            aria-label="저장소 내 폴더 경로"
+            class="w-36 px-2.5 py-1.5 text-xs border border-neutral-400 rounded bg-white"
+          >
+        </div>
+
+        <ul
+          id="ghBrowserList"
+          class="max-h-40 overflow-y-auto divide-y divide-neutral-200 border border-neutral-200 rounded bg-white hidden"
+        ></ul>
+      </div>
+    </section>
+
+    <!-- 플레이리스트 -->
+    <section class="border border-neutral-300 p-3 rounded space-y-2">
+      <div class="flex items-center justify-between">
+        <span class="text-sm font-semibold">플레이리스트</span>
+        <span id="trackCount" class="text-xs text-neutral-500">0곡</span>
+      </div>
+      <ul id="playlistContainer" class="divide-y divide-neutral-200 border border-neutral-200 rounded"></ul>
+    </section>
+  </main>
+
+  <audio id="audioPlayer" preload="metadata"></audio>
+
+  <script>
+    (function () {
+      'use strict';
+
+      const REPEAT_MODES = ['off', 'all', 'one'];
+      const REPEAT_LABELS = {
+        off: '반복: 끔',
+        all: '반복: 전체',
+        one: '반복: 한 곡'
+      };
+
+      const SUPPORTED_EXTENSIONS = [
+        '.mp3', '.m4a', '.aac', '.ogg', '.oga', '.opus', '.wav', '.flac', '.webm'
+      ];
+
+      const TRACKS = [];
+
+      const state = {
+        tracks: [],
+        currentIndex: -1,
+        isShuffle: false,
+        repeatMode: 'off',
+        isSeeking: false,
+        objectUrls: new Set(),
+        dragCounter: 0,
+        ghRepos: [],
+        ghSelectedRepo: null,
+        loadGeneration: 0,
+        activeAdvanceTimer: null
+      };
+
+      const els = {
+        audio: document.getElementById('audioPlayer'),
+        loaderSection: document.getElementById('loaderSection'),
+        nowPlayingTitle: document.getElementById('nowPlayingTitle'),
+        nowPlayingSrc: document.getElementById('nowPlayingSrc'),
+        statusMessage: document.getElementById('statusMessage'),
+        seekBar: document.getElementById('seekBar'),
+        currentTime: document.getElementById('currentTime'),
+        durationTime: document.getElementById('durationTime'),
+        playPauseBtn: document.getElementById('playPauseBtn'),
+        prevBtn: document.getElementById('prevBtn'),
+        nextBtn: document.getElementById('nextBtn'),
+        shuffleBtn: document.getElementById('shuffleBtn'),
+        repeatBtn: document.getElementById('repeatBtn'),
+        muteBtn: document.getElementById('muteBtn'),
+        volumeBar: document.getElementById('volumeBar'),
+        volumeLabel: document.getElementById('volumeLabel'),
+        filePicker: document.getElementById('filePicker'),
+        folderPicker: document.getElementById('folderPicker'),
+        loadPlaylistJsonBtn: document.getElementById('loadPlaylistJsonBtn'),
+        clearPlaylistBtn: document.getElementById('clearPlaylistBtn'),
+        sameFolderForm: document.getElementById('sameFolderForm'),
+        candidatePathsInput: document.getElementById('candidatePathsInput'),
+        githubSearchForm: document.getElementById('githubSearchForm'),
+        ghOwnerInput: document.getElementById('ghOwnerInput'),
+        ghRepoInput: document.getElementById('ghRepoInput'),
+        ghLoadAudioBtn: document.getElementById('ghLoadAudioBtn'),
+        ghRepoSelect: document.getElementById('ghRepoSelect'),
+        ghBranchSelect: document.getElementById('ghBranchSelect'),
+        ghPathInput: document.getElementById('ghPathInput'),
+        ghBrowserList: document.getElementById('ghBrowserList'),
+        playlistContainer: document.getElementById('playlistContainer'),
+        trackCount: document.getElementById('trackCount')
+      };
+
+      /**
+       * 상태 및 오류 메시지를 표시합니다.
+       */
+      function setStatus(message) {
+        els.statusMessage.textContent = message || '';
+      }
+
+      /**
+       * 초 단위를 MM:SS 문자열로 포맷합니다.
+       */
+      function formatTime(sec) {
+        if (!Number.isFinite(sec) || sec < 0) return '00:00';
+        const total = Math.floor(sec);
+        const mins = Math.floor(total / 60);
+        const rem = total % 60;
+        return `${String(mins).padStart(2, '0')}:${String(rem).padStart(2, '0')}`;
+      }
+
+      /**
+       * 경로 또는 파일명에서 제목과 확장자 라벨을 추출합니다.
+       */
+      function parseNameAndExt(rawPath) {
+        const clean = String(rawPath || '').split('?')[0].split('#')[0].replace(/\\/g, '/');
+        const base = clean.split('/').pop() || clean;
+        const dotIdx = base.lastIndexOf('.');
+        const title = dotIdx > 0 ? base.slice(0, dotIdx) : base;
+        const ext = dotIdx > 0 ? base.slice(dotIdx).toLowerCase() : '';
+        return {
+          title: title || '제목 없음',
+          ext,
+          extLabel: ext.replace('.', '').toUpperCase()
+        };
+      }
+
+      /**
+       * 지원되는 오디오 파일인지 검사합니다.
+       */
+      function isAudioFile(file) {
+        if (!file) return false;
+        const name = (file.name || '').toLowerCase();
+        const type = (file.type || '').toLowerCase();
+        return SUPPORTED_EXTENSIONS.some((ext) => name.endsWith(ext)) || type.startsWith('audio/');
+      }
+
+      /**
+       * 같은 폴더 기준 상대 경로를 정규화합니다.
+       */
+      function normalizeRelativePath(rawInput) {
+        const trimmed = String(rawInput || '').trim().replace(/\\/g, '/');
+        if (!trimmed) return '';
+        if (/^(https?:\/\/|blob:|data:)/i.test(trimmed)) return trimmed;
+        const stripped = trimmed.replace(/^\.\/+/, '').replace(/^\/+/, '');
+        const encoded = stripped
+          .split('/')
+          .filter(Boolean)
+          .map((seg) => {
+            try {
+              return encodeURIComponent(decodeURIComponent(seg));
+            } catch (_) {
+              return encodeURIComponent(seg);
+            }
+          })
+          .join('/');
+        return `./${encoded}`;
+      }
+
+      /**
+       * 지정한 Object URL을 안전하게 해제합니다.
+       */
+      function revokeObjectUrl(url) {
+        if (!url || typeof url !== 'string' || !url.startsWith('blob:')) return;
+        if (!state.objectUrls.has(url)) return;
+        state.objectUrls.delete(url);
+        try {
+          URL.revokeObjectURL(url);
+        } catch (_) {
+          // 무시
+        }
+      }
+
+      /**
+       * 생성된 모든 Object URL을 해제합니다.
+       */
+      function revokeAllObjectUrls() {
+        const urls = Array.from(state.objectUrls);
+        state.objectUrls.clear();
+        for (const url of urls) {
+          try {
+            URL.revokeObjectURL(url);
+          } catch (_) {
+            // 무시
+          }
+        }
+      }
+
+      /**
+       * 예약된 자동 폴백/진행 타이머를 취소합니다.
+       */
+      function clearPendingTimers() {
+        if (state.activeAdvanceTimer) {
+          clearTimeout(state.activeAdvanceTimer);
+          state.activeAdvanceTimer = null;
+        }
+      }
+
+      /**
+       * 오디오 엘리먼트를 정지하고 소스를 초기화합니다.
+       */
+      function resetAudioElement() {
+        clearPendingTimers();
+        try {
+          els.audio.pause();
+          els.audio.removeAttribute('src');
+          els.audio.load();
+        } catch (_) {
+          // 무시
+        }
+      }
+
+      /**
+       * 트랙이 소유한 이전 Blob URL을 해제합니다.
+       */
+      function releaseTrackBlobUrl(track) {
+        if (!track || !track.activeBlobUrl) return;
+        const oldUrl = track.activeBlobUrl;
+        track.activeBlobUrl = '';
+        if (track.src === oldUrl) {
+          track.src = '';
+        }
+        revokeObjectUrl(oldUrl);
+      }
+
+      /**
+       * MediaError를 설명 문자열로 변환합니다.
+       */
+      function describeMediaError(mediaError) {
+        if (!mediaError) return '미디어 로드 오류';
+        switch (mediaError.code) {
+          case MediaError.MEDIA_ERR_ABORTED:
+            return '재생이 중단됨 (ABORTED)';
+          case MediaError.MEDIA_ERR_NETWORK:
+            return '네트워크 또는 파일 접근 오류 (NETWORK)';
+          case MediaError.MEDIA_ERR_DECODE:
+            return '오디오 디코딩 오류 (DECODE)';
+          case MediaError.MEDIA_ERR_SRC_NOT_SUPPORTED:
+            return '지원하지 않는 형식이거나 파일을 찾을 수 없음 (SRC_NOT_SUPPORTED)';
+          default:
+            return `오디오 오류 코드 ${mediaError.code}`;
+        }
+      }
+
+      /**
+       * 현재 재생 중 정보 UI를 갱신합니다.
+       */
+      function updateNowPlayingUI() {
+        const track = state.tracks[state.currentIndex];
+        if (!track) {
+          els.nowPlayingTitle.textContent = '트랙 없음';
+          els.nowPlayingSrc.textContent = '-';
+          els.playPauseBtn.textContent = '재생';
+          return;
+        }
+        els.nowPlayingTitle.textContent = track.title || track.src;
+        els.nowPlayingSrc.textContent = track.displayPath || track.src;
+        els.playPauseBtn.textContent = els.audio.paused ? '재생' : '일시정지';
+      }
+
+      /**
+       * 플레이리스트 항목을 렌더링합니다 (클릭 재생 및 삭제 버튼 포함).
+       */
+      function renderPlaylist() {
+        els.playlistContainer.innerHTML = '';
+        els.trackCount.textContent = `${state.tracks.length}곡`;
+
+        if (state.tracks.length === 0) {
+          const li = document.createElement('li');
+          li.className = 'p-3 text-xs text-neutral-500';
+          li.textContent = '플레이리스트가 비어 있습니다.';
+          els.playlistContainer.appendChild(li);
+          return;
+        }
+
+        state.tracks.forEach((track, idx) => {
+          const li = document.createElement('li');
+          const isCurrent = idx === state.currentIndex;
+          li.className = isCurrent
+            ? 'flex items-center justify-between gap-2 px-2 py-1.5 bg-neutral-800 text-white'
+            : 'flex items-center justify-between gap-2 px-2 py-1.5 bg-white hover:bg-neutral-50 text-neutral-900';
+
+          const playBtn = document.createElement('button');
+          playBtn.type = 'button';
+          playBtn.className = 'flex-1 text-left px-1.5 py-1 text-sm truncate flex items-center justify-between gap-2';
+
+          const titleSpan = document.createElement('span');
+          titleSpan.className = isCurrent ? 'font-semibold truncate' : 'truncate';
+          titleSpan.textContent = `${idx + 1}. ${track.title || track.src}`;
+
+          const metaSpan = document.createElement('span');
+          metaSpan.className = isCurrent
+            ? 'text-xs text-neutral-300 shrink-0'
+            : track.errorMessage
+              ? 'text-xs text-red-700 shrink-0'
+              : 'text-xs text-neutral-500 shrink-0';
+          metaSpan.textContent = track.errorMessage || track.extLabel || '';
+
+          playBtn.appendChild(titleSpan);
+          playBtn.appendChild(metaSpan);
+          playBtn.addEventListener('click', () => {
+            loadTrack(idx, true);
+          });
+
+          const removeBtn = document.createElement('button');
+          removeBtn.type = 'button';
+          removeBtn.setAttribute('aria-label', `${track.title} 삭제`);
+          removeBtn.className = isCurrent
+            ? 'px-2 py-1 text-xs border border-neutral-400 text-white hover:bg-neutral-700 rounded shrink-0'
+            : 'px-2 py-1 text-xs border border-neutral-300 text-neutral-700 hover:bg-neutral-200 rounded shrink-0';
+          removeBtn.textContent = '삭제';
+          removeBtn.addEventListener('click', (e) => {
+            e.stopPropagation();
+            removeTrackAt(idx);
+          });
+
+          li.appendChild(playBtn);
+          li.appendChild(removeBtn);
+          els.playlistContainer.appendChild(li);
+        });
+      }
+
+      /**
+       * 지정된 인덱스의 트랙을 플레이리스트에서 제거합니다.
+       */
+      function removeTrackAt(index) {
+        if (index < 0 || index >= state.tracks.length) return;
+        const removed = state.tracks[index];
+        if (removed) {
+          if (removed.ownedObjectUrl && removed.src && removed.src.startsWith('blob:')) {
+            revokeObjectUrl(removed.src);
+          }
+          releaseTrackBlobUrl(removed);
+        }
+
+        const wasCurrent = index === state.currentIndex;
+        const wasPlaying = !els.audio.paused;
+        state.tracks.splice(index, 1);
+
+        if (state.tracks.length === 0) {
+          state.currentIndex = -1;
+          resetAudioElement();
+          els.seekBar.value = '0';
+          els.currentTime.textContent = '00:00';
+          els.durationTime.textContent = '00:00';
+          updateNowPlayingUI();
+          renderPlaylist();
+          return;
+        }
+
+        if (wasCurrent) {
+          const nextIdx = Math.min(index, state.tracks.length - 1);
+          loadTrack(nextIdx, wasPlaying);
+        } else {
+          if (index < state.currentIndex) {
+            state.currentIndex -= 1;
+          }
+          renderPlaylist();
+        }
+      }
+
+      /**
+       * 플레이리스트 전체를 비웁니다.
+       */
+      function clearPlaylist() {
+        state.loadGeneration += 1;
+        resetAudioElement();
+        for (const t of state.tracks) {
+          releaseTrackBlobUrl(t);
+        }
+        revokeAllObjectUrls();
+        state.tracks = [];
+        state.currentIndex = -1;
+        els.seekBar.value = '0';
+        els.currentTime.textContent = '00:00';
+        els.durationTime.textContent = '00:00';
+        setStatus('');
+        updateNowPlayingUI();
+        renderPlaylist();
+      }
+
+      /**
+       * 기존 목록을 새 트랙 목록으로 교체합니다.
+       */
+      function setTracks(newTracks, autoPlayFirst) {
+        state.loadGeneration += 1;
+        resetAudioElement();
+        state.tracks = Array.isArray(newTracks) ? newTracks : [];
+        els.seekBar.value = '0';
+        els.currentTime.textContent = '00:00';
+        els.durationTime.textContent = '00:00';
+
+        if (state.tracks.length === 0) {
+          state.currentIndex = -1;
+          updateNowPlayingUI();
+          renderPlaylist();
+          return;
+        }
+        loadTrack(0, Boolean(autoPlayFirst));
+      }
+
+      /**
+       * 기존 목록 끝에 새 트랙들을 추가합니다.
+       */
+      function appendTracks(addedTracks, autoPlayIfEmpty) {
+        if (!Array.isArray(addedTracks) || addedTracks.length === 0) return;
+        const wasEmpty = state.tracks.length === 0 || state.currentIndex < 0;
+        const startIdx = state.tracks.length;
+        state.tracks = state.tracks.concat(addedTracks);
+
+        if (wasEmpty) {
+          loadTrack(startIdx, Boolean(autoPlayIfEmpty));
+        } else {
+          renderPlaylist();
+        }
+      }
+
+      /**
+       * MIME 타입을 확장자에서 추론합니다.
+       */
+      function inferAudioMime(pathOrName) {
+        const clean = String(pathOrName || '').split('?')[0].split('#')[0].toLowerCase();
+        if (clean.endsWith('.mp3')) return 'audio/mpeg';
+        if (clean.endsWith('.m4a')) return 'audio/mp4';
+        if (clean.endsWith('.aac')) return 'audio/aac';
+        if (clean.endsWith('.ogg') || clean.endsWith('.oga')) return 'audio/ogg';
+        if (clean.endsWith('.opus')) return 'audio/opus';
+        if (clean.endsWith('.wav')) return 'audio/wav';
+        if (clean.endsWith('.flac')) return 'audio/flac';
+        if (clean.endsWith('.webm')) return 'audio/webm';
+        return 'audio/mpeg';
+      }
+
+      /**
+       * Base64 문자열을 Uint8Array로 디코딩합니다.
+       */
+      function base64ToUint8Array(base64Str) {
+        const cleaned = String(base64Str || '').replace(/[^A-Za-z0-9+/=]/g, '');
+        if (!cleaned) return new Uint8Array(0);
+        const binary = atob(cleaned);
+        const len = binary.length;
+        const bytes = new Uint8Array(len);
+        for (let i = 0; i < len; i += 1) {
+          bytes[i] = binary.charCodeAt(i);
+        }
+        return bytes;
+      }
+
+      /**
+       * 바이너리 데이터에서 새 Blob Object URL을 생성하고 이전 트랙 Blob URL을 교체합니다.
+       */
+      function createAudioBlobUrl(track, bytesOrBlob, mimeType) {
+        const mime = mimeType || inferAudioMime(track.ghPath || track.displayPath || track.title);
+        const blob = bytesOrBlob instanceof Blob
+          ? (bytesOrBlob.type && !bytesOrBlob.type.includes('octet-stream')
+            ? bytesOrBlob
+            : new Blob([bytesOrBlob], { type: mime }))
+          : new Blob([bytesOrBlob], { type: mime });
+
+        if (!blob || blob.size === 0) {
+          throw new Error('빈 오디오 데이터');
+        }
+
+        const nextUrl = URL.createObjectURL(blob);
+        state.objectUrls.add(nextUrl);
+
+        const prevBlobUrl = track.activeBlobUrl;
+        track.activeBlobUrl = nextUrl;
+        if (prevBlobUrl && prevBlobUrl !== nextUrl && els.audio.src !== prevBlobUrl) {
+          revokeObjectUrl(prevBlobUrl);
+        }
+        return nextUrl;
+      }
+
+      /**
+       * 트랙의 재생 후보 단계 목록을 구성합니다.
+       */
+      function buildTrackCandidateSteps(track) {
+        if (track.ownedObjectUrl && track.src && track.src.startsWith('blob:')) {
+          return [{ kind: 'direct', url: track.src, label: '로컬 파일' }];
+        }
+
+        if (track.isGitHub) {
+          const owner = track.ghOwner;
+          const repo = track.ghRepo;
+          const branch = track.ghRef || 'HEAD';
+          const filePath = String(track.ghPath || '').replace(/^\/+/, '');
+          const encodedPath = filePath
+            .split('/')
+            .filter(Boolean)
+            .map((seg) => encodeURIComponent(seg))
+            .join('/');
+
+          const rawUrls = [];
+          const pushUrl = (u) => {
+            const s = String(u || '').trim();
+            if (!s) return;
+            if (/^https?:\/\/api\.github\.com\/repos\/[^/]+\/[^/]+\/contents\//i.test(s)) return;
+            if (!rawUrls.includes(s)) rawUrls.push(s);
+          };
+
+          if (track.downloadUrl && /^https:\/\//i.test(track.downloadUrl)) {
+            pushUrl(track.downloadUrl);
+          }
+          if (owner && repo && encodedPath) {
+            pushUrl(
+              `https://raw.githubusercontent.com/${encodeURIComponent(owner)}/${encodeURIComponent(repo)}/${encodeURIComponent(branch)}/${encodedPath}`
+            );
+            pushUrl(
+              `https://cdn.jsdelivr.net/gh/${encodeURIComponent(owner)}/${encodeURIComponent(repo)}@${encodeURIComponent(branch)}/${encodedPath}`
+            );
+          }
+
+          const steps = [];
+          for (let i = 0; i < rawUrls.length; i += 1) {
+            steps.push({
+              kind: 'direct',
+              url: rawUrls[i],
+              label: i === 0 ? '직접 스트림' : `미러 ${i + 1}`
+            });
+          }
+
+          if (owner && repo && encodedPath) {
+            steps.push({
+              kind: 'gh_api_blob',
+              owner,
+              repo,
+              branch,
+              encodedPath,
+              filePath,
+              sha: track.ghSha || '',
+              gitUrl: track.gitUrl || '',
+              hasInlineBase64: Boolean(track.hasInlineBase64 && track.inlineContent),
+              inlineContent: track.inlineContent || '',
+              label: 'GitHub Blob'
+            });
+          }
+
+          for (let i = 0; i < rawUrls.length; i += 1) {
+            steps.push({
+              kind: 'fetch_blob',
+              url: rawUrls[i],
+              label: `Blob 다운로드 ${i + 1}`
+            });
+          }
+
+          return steps;
+        }
+
+        const baseUrl = normalizeRelativePath(track.src || track.displayPath || '');
+        const steps = [];
+        if (baseUrl) {
+          steps.push({ kind: 'direct', url: baseUrl, label: '직접 경로' });
+          if (!/^(https?:\/\/|blob:|data:)/i.test(baseUrl)) {
+            steps.push({ kind: 'fetch_blob', url: baseUrl, label: 'Blob 다운로드' });
+          }
+        }
+        return steps;
+      }
+
+      /**
+       * GitHub Contents/Git Blob API를 통해 base64 오디오 Blob URL을 생성합니다.
+       */
+      async function resolveGitHubApiBlobUrl(track, step) {
+        const mime = inferAudioMime(step.filePath || track.title);
+
+        if (step.hasInlineBase64 && step.inlineContent) {
+          const bytes = base64ToUint8Array(step.inlineContent);
+          return createAudioBlobUrl(track, bytes, mime);
+        }
+
+        let blobData = null;
+        if (step.sha && step.owner && step.repo) {
+          blobData = await fetchGitHubJson(
+            `https://api.github.com/repos/${encodeURIComponent(step.owner)}/${encodeURIComponent(step.repo)}/git/blobs/${encodeURIComponent(step.sha)}`
+          );
+        } else if (step.gitUrl) {
+          blobData = await fetchGitHubJson(step.gitUrl);
+        } else if (step.owner && step.repo && step.encodedPath) {
+          const refQuery = step.branch && step.branch !== 'HEAD'
+            ? `?ref=${encodeURIComponent(step.branch)}`
+            : '';
+          const contentsData = await fetchGitHubJson(
+            `https://api.github.com/repos/${encodeURIComponent(step.owner)}/${encodeURIComponent(step.repo)}/contents/${step.encodedPath}${refQuery}`
+          );
+          if (contentsData && contentsData.encoding === 'base64' && typeof contentsData.content === 'string' && contentsData.content.trim()) {
+            const bytes = base64ToUint8Array(contentsData.content);
+            return createAudioBlobUrl(track, bytes, mime);
+          }
+          if (contentsData && (contentsData.sha || contentsData.git_url)) {
+            const blobEndpoint = contentsData.sha
+              ? `https://api.github.com/repos/${encodeURIComponent(step.owner)}/${encodeURIComponent(step.repo)}/git/blobs/${encodeURIComponent(contentsData.sha)}`
+              : contentsData.git_url;
+            blobData = await fetchGitHubJson(blobEndpoint);
+          }
+        }
+
+        if (blobData && blobData.encoding === 'base64' && typeof blobData.content === 'string' && blobData.content.trim()) {
+          const bytes = base64ToUint8Array(blobData.content);
+          return createAudioBlobUrl(track, bytes, mime);
+        }
+
+        throw new Error('GitHub Blob base64 데이터 없음');
+      }
+
+      /**
+       * 원격 URL을 fetch로 내려받아 오디오 Blob URL로 변환합니다.
+       */
+      async function resolveFetchBlobUrl(track, url) {
+        const mime = inferAudioMime(track.ghPath || track.displayPath || url || track.title);
+        const res = await fetch(url, { cache: 'no-store' });
+        if (!res.ok) {
+          throw new Error(`HTTP ${res.status}`);
+        }
+        const contentType = (res.headers.get('content-type') || '').toLowerCase();
+        if (contentType.includes('application/json') || contentType.includes('text/html')) {
+          throw new Error(`잘못된 Content-Type (${contentType})`);
+        }
+        const buf = await res.arrayBuffer();
+        if (!buf || buf.byteLength === 0) {
+          throw new Error('빈 응답');
+        }
+        const resolvedMime = contentType && !contentType.includes('octet-stream')
+          ? contentType.split(';')[0].trim()
+          : mime;
+        return createAudioBlobUrl(track, buf, resolvedMime);
+      }
+
+      /**
+       * HTMLAudioElement가 현재 src를 재생 가능한 상태에 도달하는지 대기합니다.
+       */
+      function waitForAudioReady(generation, shouldPlay) {
+        return new Promise((resolve, reject) => {
+          let settled = false;
+          let timeoutId = null;
+
+          const cleanup = () => {
+            if (timeoutId) {
+              clearTimeout(timeoutId);
+              timeoutId = null;
+            }
+            els.audio.removeEventListener('canplay', onReady);
+            els.audio.removeEventListener('loadedmetadata', onMetadata);
+            els.audio.removeEventListener('error', onError);
+          };
+
+          const finishOk = () => {
+            if (settled) return;
+            settled = true;
+            cleanup();
+            resolve();
+          };
+
+          const finishErr = (msg) => {
+            if (settled) return;
+            settled = true;
+            cleanup();
+            reject(new Error(msg || '미디어 로드 실패'));
+          };
+
+          const onMetadata = () => {
+            if (state.loadGeneration !== generation) {
+              finishErr('요청 취소됨');
+              return;
+            }
+            if (!shouldPlay && els.audio.readyState >= 1) {
+              finishOk();
+            }
+          };
+
+          const onReady = () => {
+            if (state.loadGeneration !== generation) {
+              finishErr('요청 취소됨');
+              return;
+            }
+            finishOk();
+          };
+
+          const onError = () => {
+            if (state.loadGeneration !== generation) {
+              finishErr('요청 취소됨');
+              return;
+            }
+            finishErr(describeMediaError(els.audio.error));
+          };
+
+          els.audio.addEventListener('loadedmetadata', onMetadata);
+          els.audio.addEventListener('canplay', onReady);
+          els.audio.addEventListener('error', onError);
+
+          timeoutId = setTimeout(() => {
+            if (els.audio.readyState >= 2) {
+              finishOk();
+            } else {
+              finishErr('응답 시간 초과');
+            }
+          }, 9000);
+        });
+      }
+
+      /**
+       * 후보 단계들을 순차 시도하며 트랙을 로드하고 재생합니다.
+       */
+      async function attemptTrackCandidates(track, index, shouldPlay, generation) {
+        const steps = buildTrackCandidateSteps(track);
+        if (steps.length === 0) {
+          track.errorMessage = '재생 가능한 소스 없음';
+          setStatus(`재생 실패 (${track.displayPath || track.title}): 재생 가능한 소스가 없습니다.`);
+          renderPlaylist();
+          return;
+        }
+
+        let lastError = '';
+        for (let i = 0; i < steps.length; i += 1) {
+          if (state.loadGeneration !== generation || state.currentIndex !== index) {
+            return;
+          }
+
+          const step = steps[i];
+          track.candidateIndex = i;
+
+          try {
+            let mediaUrl = '';
+            if (step.kind === 'direct') {
+              mediaUrl = step.url;
+            } else if (step.kind === 'gh_api_blob') {
+              setStatus(`${track.title}: ${step.label} 불러오는 중...`);
+              mediaUrl = await resolveGitHubApiBlobUrl(track, step);
+            } else if (step.kind === 'fetch_blob') {
+              setStatus(`${track.title}: ${step.label} 불러오는 중...`);
+              mediaUrl = await resolveFetchBlobUrl(track, step.url);
+            }
+
+            if (state.loadGeneration !== generation || state.currentIndex !== index) {
+              return;
+            }
+
+            const prevSrc = els.audio.getAttribute('src') || '';
+            track.src = mediaUrl;
+            els.audio.src = mediaUrl;
+            els.audio.load();
+
+            if (prevSrc && prevSrc.startsWith('blob:') && prevSrc !== mediaUrl && prevSrc !== track.src) {
+              revokeObjectUrl(prevSrc);
+            }
+
+            const readyPromise = waitForAudioReady(generation, shouldPlay);
+
+            if (shouldPlay) {
+              await els.audio.play();
+            }
+            await readyPromise;
+
+            if (state.loadGeneration !== generation || state.currentIndex !== index) {
+              return;
+            }
+
+            track.errorMessage = '';
+            setStatus(i > 0 ? `${track.title}: ${step.label}로 재생 중` : '');
+            updateNowPlayingUI();
+            renderPlaylist();
+            return;
+          } catch (err) {
+            lastError = err && err.message ? err.message : '소스 로드 실패';
+            if (state.loadGeneration !== generation || state.currentIndex !== index) {
+              return;
+            }
+            try {
+              els.audio.pause();
+            } catch (_) {
+              // 무시
+            }
+          }
+        }
+
+        if (state.loadGeneration !== generation || state.currentIndex !== index) {
+          return;
+        }
+
+        try {
+          els.audio.pause();
+          els.audio.removeAttribute('src');
+          els.audio.load();
+        } catch (_) {
+          // 무시
+        }
+
+        track.errorMessage = lastError || '지원하지 않는 소스';
+        setStatus(`재생 실패 (${track.displayPath || track.title}): ${track.errorMessage}`);
+        updateNowPlayingUI();
+        renderPlaylist();
+      }
+
+      /**
+       * 트랙을 오디오 엘리먼트에 로드합니다.
+       */
+      function loadTrack(index, shouldPlay) {
+        if (index < 0 || index >= state.tracks.length) return;
+        const generation = ++state.loadGeneration;
+        resetAudioElement();
+
+        state.currentIndex = index;
+        const track = state.tracks[index];
+        track.errorMessage = '';
+        track.candidateIndex = 0;
+        track._shouldPlay = Boolean(shouldPlay);
+        setStatus('');
+
+        els.seekBar.value = '0';
+        els.currentTime.textContent = '00:00';
+        els.durationTime.textContent = '00:00';
+
+        updateNowPlayingUI();
+        renderPlaylist();
+
+        attemptTrackCandidates(track, index, Boolean(shouldPlay), generation);
+      }
+
+      /**
+       * 현재 트랙 재생을 시도합니다.
+       */
+      async function playCurrentAudio() {
+        if (state.tracks.length === 0) {
+          setStatus('재생할 트랙이 없습니다.');
+          return;
+        }
+        if (state.currentIndex < 0) {
+          loadTrack(0, true);
+          return;
+        }
+
+        const track = state.tracks[state.currentIndex];
+        track._shouldPlay = true;
+
+        if (!els.audio.getAttribute('src') || track.errorMessage) {
+          const generation = ++state.loadGeneration;
+          await attemptTrackCandidates(track, state.currentIndex, true, generation);
+          return;
+        }
+
+        try {
+          await els.audio.play();
+          track.errorMessage = '';
+          setStatus('');
+          updateNowPlayingUI();
+          renderPlaylist();
+        } catch (err) {
+          const generation = ++state.loadGeneration;
+          await attemptTrackCandidates(track, state.currentIndex, true, generation);
+        }
+      }
+
+      /**
+       * 재생과 일시정지를 토글합니다.
+       */
+      function togglePlayPause() {
+        if (state.tracks.length === 0) {
+          setStatus('재생할 트랙이 없습니다.');
+          return;
+        }
+        if (els.audio.paused) {
+          playCurrentAudio();
+        } else {
+          const track = state.tracks[state.currentIndex];
+          if (track) track._shouldPlay = false;
+          els.audio.pause();
+          updateNowPlayingUI();
+        }
+      }
+
+      /**
+       * 현재 트랙을 제외한 무작위 인덱스를 반환합니다.
+       */
+      function pickRandomIndex() {
+        const len = state.tracks.length;
+        if (len <= 1) return 0;
+        let next = Math.floor(Math.random() * len);
+        if (next === state.currentIndex) {
+          next = (next + 1) % len;
+        }
+        return next;
+      }
+
+      /**
+       * 이전 트랙으로 이동합니다.
+       */
+      function playPrevious() {
+        if (state.tracks.length === 0) return;
+        if (els.audio.currentTime > 3) {
+          els.audio.currentTime = 0;
+          return;
+        }
+        const shouldPlay = !els.audio.paused;
+        if (state.isShuffle) {
+          loadTrack(pickRandomIndex(), shouldPlay);
+          return;
+        }
+        const prev = state.currentIndex <= 0 ? state.tracks.length - 1 : state.currentIndex - 1;
+        loadTrack(prev, shouldPlay);
+      }
+
+      /**
+       * 다음 트랙으로 이동합니다.
+       */
+      function playNext(fromEnded) {
+        if (state.tracks.length === 0) return;
+
+        if (state.repeatMode === 'one') {
+          els.audio.currentTime = 0;
+          playCurrentAudio();
+          return;
+        }
+
+        if (state.isShuffle) {
+          loadTrack(pickRandomIndex(), true);
+          return;
+        }
+
+        const isLast = state.currentIndex >= state.tracks.length - 1;
+        if (isLast) {
+          if (state.repeatMode === 'all') {
+            loadTrack(0, true);
+          } else if (fromEnded) {
+            els.audio.pause();
+            els.audio.currentTime = 0;
+            updateNowPlayingUI();
+          } else {
+            loadTrack(0, !els.audio.paused);
+          }
+          return;
+        }
+
+        loadTrack(state.currentIndex + 1, true);
+      }
+
+      /**
+       * 셔플 모드를 토글합니다.
+       */
+      function toggleShuffle() {
+        state.isShuffle = !state.isShuffle;
+        els.shuffleBtn.setAttribute('aria-pressed', String(state.isShuffle));
+        els.shuffleBtn.textContent = state.isShuffle ? '셔플: 켜짐' : '셔플: 끔';
+        els.shuffleBtn.className = state.isShuffle
+          ? 'px-3 py-2 text-sm font-semibold border border-neutral-800 bg-neutral-200 rounded'
+          : 'px-3 py-2 text-sm border border-neutral-400 bg-white hover:bg-neutral-100 rounded';
+      }
+
+      /**
+       * 반복 재생 모드를 off -> all -> one 순으로 전환합니다.
+       */
+      function cycleRepeatMode() {
+        const idx = REPEAT_MODES.indexOf(state.repeatMode);
+        state.repeatMode = REPEAT_MODES[(idx + 1) % REPEAT_MODES.length];
+        els.repeatBtn.textContent = REPEAT_LABELS[state.repeatMode];
+        els.repeatBtn.className = state.repeatMode !== 'off'
+          ? 'px-3 py-2 text-sm font-semibold border border-neutral-800 bg-neutral-200 rounded'
+          : 'px-3 py-2 text-sm border border-neutral-400 bg-white hover:bg-neutral-100 rounded';
+      }
+
+      /**
+       * 볼륨과 음소거 UI를 동기화합니다.
+       */
+      function syncVolumeUI() {
+        const effective = els.audio.muted ? 0 : els.audio.volume;
+        els.volumeLabel.textContent = `${Math.round(effective * 100)}%`;
+        els.muteBtn.textContent = els.audio.muted || els.audio.volume === 0 ? '음소거 해제' : '음소거';
+        if (!els.audio.muted) {
+          els.volumeBar.value = String(els.audio.volume);
+        }
+      }
+
+      /**
+       * FileList에서 지원되는 오디오 파일을 자연 정렬해 트랙 배열로 변환합니다.
+       */
+      function filesToTracks(fileList) {
+        const files = Array.from(fileList || []).filter(isAudioFile);
+        files.sort((a, b) => {
+          const pa = a.webkitRelativePath || a.name || '';
+          const pb = b.webkitRelativePath || b.name || '';
+          return pa.localeCompare(pb, undefined, { numeric: true, sensitivity: 'base' });
+        });
+
+        return files.map((file) => {
+          const url = URL.createObjectURL(file);
+          state.objectUrls.push(url);
+          const rel = file.webkitRelativePath || file.name;
+          const parsed = parseNameAndExt(rel);
+          return {
+            title: parsed.title,
+            src: url,
+            displayPath: rel,
+            extLabel: parsed.extLabel,
+            errorMessage: '',
+            ownedObjectUrl: true
+          };
+        });
+      }
+
+      /**
+       * 로컬 파일/폴더 선택 및 드롭을 처리합니다.
+       */
+      function handleLocalFiles(fileList) {
+        const tracks = filesToTracks(fileList);
+        if (tracks.length === 0) {
+          setStatus('재생 가능한 오디오 파일이 없습니다.');
+          return;
+        }
+        appendTracks(tracks, true);
+      }
+
+      /**
+       * 드래그 앤 드롭에서 파일과 폴더 엔트리를 수집합니다.
+       */
+      async function collectDroppedFiles(dataTransfer) {
+        if (!dataTransfer) return [];
+        const items = dataTransfer.items ? Array.from(dataTransfer.items) : [];
+        const canTraverse = items.some((it) => typeof it.webkitGetAsEntry === 'function');
+        if (!canTraverse) {
+          return Array.from(dataTransfer.files || []);
+        }
+
+        const out = [];
+        async function walk(entry, prefix) {
+          if (!entry) return;
+          if (entry.isFile) {
+            await new Promise((resolve) => {
+              entry.file(
+                (file) => {
+                  const rel = prefix ? `${prefix}${file.name}` : file.name;
+                  try {
+                    Object.defineProperty(file, 'webkitRelativePath', {
+                      value: rel,
+                      configurable: true
+                    });
+                  } catch (_) {
+                    // 무시
+                  }
+                  out.push(file);
+                  resolve();
+                },
+                () => resolve()
+              );
+            });
+          } else if (entry.isDirectory) {
+            const reader = entry.createReader();
+            while (true) {
+              const batch = await new Promise((resolve) => {
+                reader.readEntries(
+                  (entries) => resolve(entries || []),
+                  () => resolve([])
+                );
+              });
+              if (!batch.length) break;
+              for (const child of batch) {
+                await walk(child, `${prefix}${entry.name}/`);
+              }
+            }
+          }
+        }
+
+        for (const item of items) {
+          if (item.kind === 'file') {
+            const entry = item.webkitGetAsEntry();
+            if (entry) {
+              await walk(entry, '');
+            } else {
+              const f = item.getAsFile();
+              if (f) out.push(f);
+            }
+          }
+        }
+        return out.length > 0 ? out : Array.from(dataTransfer.files || []);
+      }
+
+      /**
+       * 원격 오디오 URL의 존재 여부를 확인합니다.
+       */
+      async function checkUrlExists(url) {
+        try {
+          const headRes = await fetch(url, { method: 'HEAD', cache: 'no-store' });
+          if (headRes.ok) return { ok: true, status: headRes.status };
+          if (headRes.status === 405 || headRes.status === 501 || headRes.status === 403) {
+            const getRes = await fetch(url, {
+              method: 'GET',
+              headers: { Range: 'bytes=0-0' },
+              cache: 'no-store'
+            });
+            return { ok: getRes.ok || getRes.status === 206, status: getRes.status };
+          }
+          return { ok: false, status: headRes.status };
+        } catch (err) {
+          return {
+            ok: false,
+            status: 0,
+            error: err && err.message ? err.message : '네트워크 오류'
+          };
+        }
+      }
+
+      /**
+       * 같은 폴더의 playlist.json을 불러옵니다.
+       */
+      async function loadSameFolderPlaylistJson() {
+        setStatus('playlist.json 확인 중...');
+        try {
+          const res = await fetch('./playlist.json', { cache: 'no-store' });
+          if (!res.ok) {
+            setStatus(`playlist.json을 불러올 수 없습니다 (HTTP ${res.status}).`);
+            return;
+          }
+          const data = await res.json();
+          const rawList = Array.isArray(data)
+            ? data
+            : (Array.isArray(data && data.tracks) ? data.tracks : []);
+
+          if (rawList.length === 0) {
+            setStatus('playlist.json에 트랙 항목이 없습니다.');
+            return;
+          }
+
+          const added = [];
+          const failed = [];
+          for (const item of rawList) {
+            const rawSrc = typeof item === 'string' ? item : (item && (item.src || item.path || item.url));
+            const norm = normalizeRelativePath(rawSrc);
+            if (!norm) continue;
+            const check = await checkUrlExists(norm);
+            if (check.ok) {
+              const parsed = parseNameAndExt(norm);
+              const title = (typeof item === 'object' && item && item.title) ? String(item.title) : parsed.title;
+              added.push({
+                title,
+                src: norm,
+                displayPath: norm,
+                extLabel: parsed.extLabel,
+                errorMessage: ''
+              });
+            } else {
+              failed.push(`${norm} (${check.status ? `HTTP ${check.status}` : check.error})`);
+            }
+          }
+
+          if (added.length > 0) {
+            appendTracks(added, false);
+          }
+          if (failed.length > 0) {
+            setStatus(`일부 항목 실패: ${failed.join(', ')}`);
+          } else {
+            setStatus(`${added.length}곡을 불러왔습니다.`);
+          }
+        } catch (err) {
+          setStatus(`playlist.json 오류: ${err && err.message ? err.message : '파싱 실패'}`);
+        }
+      }
+
+      /**
+       * 콤마로 구분된 같은 폴더 상대 경로를 확인 후 추가합니다.
+       */
+      async function handleCandidatePathsSubmit(e) {
+        e.preventDefault();
+        const raw = (els.candidatePathsInput.value || '').trim();
+        if (!raw) {
+          setStatus('추가할 상대 경로를 입력하세요.');
+          return;
+        }
+        const parts = raw.split(',').map((s) => s.trim()).filter(Boolean);
+        setStatus('경로 확인 중...');
+
+        const added = [];
+        const failed = [];
+        for (const p of parts) {
+          const norm = normalizeRelativePath(p);
+          if (!norm) continue;
+          const check = await checkUrlExists(norm);
+          if (check.ok) {
+            const parsed = parseNameAndExt(norm);
+            added.push({
+              title: parsed.title,
+              src: norm,
+              displayPath: norm,
+              extLabel: parsed.extLabel,
+              errorMessage: ''
+            });
+          } else {
+            failed.push(`${norm} (${check.status ? `HTTP ${check.status}` : check.error})`);
+          }
+        }
+
+        if (added.length > 0) {
+          appendTracks(added, false);
+          els.candidatePathsInput.value = '';
+        }
+        if (failed.length > 0) {
+          setStatus(`경로 확인 실패: ${failed.join(', ')}`);
+        } else {
+          setStatus(`${added.length}곡을 추가했습니다.`);
+        }
+      }
+
+      /**
+       * GitHub REST API JSON 요청을 수행합니다.
+       */
+      async function fetchGitHubJson(url) {
+        const res = await fetch(url, {
+          headers: { Accept: 'application/vnd.github+json' },
+          cache: 'no-store'
+        });
+        if (!res.ok) {
+          let detail = `HTTP ${res.status}`;
+          try {
+            const body = await res.json();
+            if (body && body.message) detail = `${detail} - ${body.message}`;
+          } catch (_) {
+            // 무시
+          }
+          throw new Error(detail);
+        }
+        return res.json();
+      }
+
+      /**
+       * GitHub 오디오 파일의 재생 URL 후보 배열을 생성합니다.
+       * 우선순위: download_url -> raw.githubusercontent.com -> cdn.jsdelivr.net
+       */
+      function buildGitHubMediaUrls(owner, repo, ref, filePath, downloadUrl) {
+        const cleanPath = String(filePath || '').replace(/^\/+/, '');
+        const encodedPath = cleanPath
+          .split('/')
+          .filter(Boolean)
+          .map((seg) => encodeURIComponent(seg))
+          .join('/');
+        const branch = String(ref || '').trim() || 'HEAD';
+        const list = [];
+
+        const pushUnique = (u) => {
+          const s = String(u || '').trim();
+          if (!s) return;
+          if (/^https?:\/\/api\.github\.com\/repos\/[^/]+\/[^/]+\/contents\//i.test(s)) return;
+          if (!list.includes(s)) list.push(s);
+        };
+
+        if (downloadUrl && /^https:\/\//i.test(downloadUrl)) {
+          pushUnique(downloadUrl);
+        }
+        if (encodedPath) {
+          pushUnique(
+            `https://raw.githubusercontent.com/${encodeURIComponent(owner)}/${encodeURIComponent(repo)}/${encodeURIComponent(branch)}/${encodedPath}`
+          );
+          pushUnique(
+            `https://cdn.jsdelivr.net/gh/${encodeURIComponent(owner)}/${encodeURIComponent(repo)}@${encodeURIComponent(branch)}/${encodedPath}`
+          );
+        }
+        return list;
+      }
+
+      /**
+       * GitHub contents 파일 항목을 트랙 객체로 변환합니다.
+       */
+      function toGitHubTrack(entry, owner, repo, ref) {
+        const parsed = parseNameAndExt(entry.name || entry.path);
+        const candidates = buildGitHubMediaUrls(owner, repo, ref, entry.path, entry.download_url || '');
+        const isOver1MB = Number(entry.size || 0) > 1048576;
+        const hasInlineBase64 = Boolean(
+          !isOver1MB &&
+          entry.encoding === 'base64' &&
+          typeof entry.content === 'string' &&
+          entry.content.trim().length > 0
+        );
+
+        return {
+          title: parsed.title,
+          src: candidates[0] || '',
+          candidateUrls: candidates,
+          candidateIndex: 0,
+          displayPath: `${owner}/${repo}/${entry.path}`,
+          extLabel: parsed.extLabel,
+          errorMessage: '',
+          activeBlobUrl: '',
+          isGitHub: true,
+          ghOwner: owner,
+          ghRepo: repo,
+          ghRef: ref || 'HEAD',
+          ghPath: entry.path,
+          ghSha: entry.sha || '',
+          downloadUrl: entry.download_url || '',
+          gitUrl: entry.git_url || '',
+          hasInlineBase64,
+          inlineContent: hasInlineBase64 ? entry.content : '',
+          _shouldPlay: false
+        };
+      }
+
+      /**
+       * 저장소의 브랜치 목록을 조회해 셀렉트에 채웁니다.
+       */
+      async function loadGitHubBranches(owner, repo, preferredBranch) {
+        els.ghBranchSelect.innerHTML = '<option value="">기본 브랜치</option>';
+        try {
+          const branches = await fetchGitHubJson(
+            `https://api.github.com/repos/${encodeURIComponent(owner)}/${encodeURIComponent(repo)}/branches?per_page=50`
+          );
+          if (Array.isArray(branches) && branches.length > 0) {
+            branches.forEach((b) => {
+              const opt = document.createElement('option');
+              opt.value = b.name;
+              opt.textContent = b.name;
+              if (preferredBranch && b.name === preferredBranch) {
+                opt.selected = true;
+              }
+              els.ghBranchSelect.appendChild(opt);
+            });
+          } else if (preferredBranch) {
+            const opt = document.createElement('option');
+            opt.value = preferredBranch;
+            opt.textContent = preferredBranch;
+            opt.selected = true;
+            els.ghBranchSelect.appendChild(opt);
+          }
+        } catch (_) {
+          if (preferredBranch) {
+            const opt = document.createElement('option');
+            opt.value = preferredBranch;
+            opt.textContent = preferredBranch;
+            opt.selected = true;
+            els.ghBranchSelect.appendChild(opt);
+          }
+        }
+      }
+
+      /**
+       * GitHub 저장소 contents API로 폴더와 오디오 파일을 탐색합니다.
+       */
+      async function browseGitHubContents(owner, repo, folderPath, autoAddAudio) {
+        const cleanPath = String(folderPath || '').trim().replace(/^\/+|\/+$/g, '');
+        const ref = (els.ghBranchSelect.value || '').trim();
+        const encodedPath = cleanPath
+          ? cleanPath.split('/').map((seg) => encodeURIComponent(seg)).join('/')
+          : '';
+        const endpoint = `https://api.github.com/repos/${encodeURIComponent(owner)}/${encodeURIComponent(repo)}/contents${encodedPath ? `/${encodedPath}` : ''}`;
+        const url = ref ? `${endpoint}?ref=${encodeURIComponent(ref)}` : endpoint;
+
+        setStatus(`GitHub 탐색 중: ${owner}/${repo}${cleanPath ? `/${cleanPath}` : ''}`);
+        const data = await fetchGitHubJson(url);
+        const list = Array.isArray(data) ? data : [data];
+
+        els.ghPathInput.value = cleanPath;
+
+        const dirs = list
+          .filter((item) => item && item.type === 'dir')
+          .sort((a, b) => a.name.localeCompare(b.name, undefined, { numeric: true, sensitivity: 'base' }));
+
+        const audioFiles = list
+          .filter((item) => {
+            if (!item || item.type !== 'file') return false;
+            const lower = (item.name || '').toLowerCase();
+            return SUPPORTED_EXTENSIONS.some((ext) => lower.endsWith(ext));
+          })
+          .sort((a, b) => a.name.localeCompare(b.name, undefined, { numeric: true, sensitivity: 'base' }));
+
+        els.ghBrowserList.innerHTML = '';
+        els.ghBrowserList.classList.remove('hidden');
+
+        if (cleanPath) {
+          const upLi = document.createElement('li');
+          const upBtn = document.createElement('button');
+          upBtn.type = 'button';
+          upBtn.className = 'w-full text-left px-3 py-1.5 text-xs bg-neutral-50 hover:bg-neutral-100 font-semibold';
+          upBtn.textContent = '.. (상위 폴더)';
+          upBtn.addEventListener('click', () => {
+            const parts = cleanPath.split('/');
+            parts.pop();
+            browseGitHubContents(owner, repo, parts.join('/'), false).catch((err) => {
+              setStatus(`폴더 이동 실패: ${err.message}`);
+            });
+          });
+          upLi.appendChild(upBtn);
+          els.ghBrowserList.appendChild(upLi);
+        }
+
+        dirs.forEach((d) => {
+          const li = document.createElement('li');
+          const btn = document.createElement('button');
+          btn.type = 'button';
+          btn.className = 'w-full text-left px-3 py-1.5 text-xs hover:bg-neutral-100';
+          btn.textContent = `${d.name}/`;
+          btn.addEventListener('click', () => {
+            browseGitHubContents(owner, repo, d.path, false).catch((err) => {
+              setStatus(`폴더 열기 실패: ${err.message}`);
+            });
+          });
+          li.appendChild(btn);
+          els.ghBrowserList.appendChild(li);
+        });
+
+        audioFiles.forEach((f) => {
+          const li = document.createElement('li');
+          const btn = document.createElement('button');
+          btn.type = 'button';
+          btn.className = 'w-full text-left px-3 py-1.5 text-xs hover:bg-neutral-100 flex items-center justify-between gap-2';
+          const parsed = parseNameAndExt(f.name);
+          btn.innerHTML = `<span class="truncate">${f.name}</span><span class="text-neutral-500 shrink-0">${parsed.extLabel}</span>`;
+          btn.addEventListener('click', () => {
+            const track = toGitHubTrack(f, owner, repo, ref);
+            appendTracks([track], false);
+            loadTrack(state.tracks.length - 1, true);
+          });
+          li.appendChild(btn);
+          els.ghBrowserList.appendChild(li);
+        });
+
+        if (dirs.length === 0 && audioFiles.length === 0) {
+          const emptyLi = document.createElement('li');
+          emptyLi.className = 'px-3 py-2 text-xs text-neutral-500';
+          emptyLi.textContent = '폴더 또는 오디오 파일이 없습니다.';
+          els.ghBrowserList.appendChild(emptyLi);
+        }
+
+        if (autoAddAudio) {
+          if (audioFiles.length === 0) {
+            setStatus(`${owner}/${repo}${cleanPath ? `/${cleanPath}` : ''}에 오디오 파일이 없습니다.`);
+            return;
+          }
+          const tracks = audioFiles.map((f) => toGitHubTrack(f, owner, repo, ref));
+          appendTracks(tracks, false);
+          setStatus(`${owner}/${repo}에서 ${tracks.length}곡을 추가했습니다.`);
+        } else {
+          setStatus(`${owner}/${repo}${cleanPath ? `/${cleanPath}` : ''} (폴더 ${dirs.length}, 오디오 ${audioFiles.length})`);
+        }
+      }
+
+      /**
+       * Owner 및 Repo 검색을 실행합니다.
+       */
+      async function handleGitHubSearch(e) {
+        e.preventDefault();
+        const ownerInput = (els.ghOwnerInput.value || '').trim();
+        const repoInput = (els.ghRepoInput.value || '').trim();
+
+        if (!ownerInput && !repoInput) {
+          setStatus('Owner 또는 Repo 검색어를 입력하세요.');
+          return;
+        }
+
+        setStatus('GitHub 저장소 검색 중...');
+        els.ghRepoSelect.innerHTML = '<option value="">저장소 목록</option>';
+        state.ghRepos = [];
+        state.ghSelectedRepo = null;
+
+        try {
+          if (ownerInput && repoInput) {
+            const repoInfo = await fetchGitHubJson(
+              `https://api.github.com/repos/${encodeURIComponent(ownerInput)}/${encodeURIComponent(repoInput)}`
+            );
+            state.ghRepos = [repoInfo];
+          } else {
+            const query = ownerInput
+              ? `user:${ownerInput}`
+              : repoInput;
+            const searchRes = await fetchGitHubJson(
+              `https://api.github.com/search/repositories?q=${encodeURIComponent(query)}&per_page=30`
+            );
+            state.ghRepos = Array.isArray(searchRes && searchRes.items) ? searchRes.items : [];
+          }
+
+          if (state.ghRepos.length === 0) {
+            setStatus('검색된 저장소가 없습니다.');
+            return;
+          }
+
+          state.ghRepos.forEach((repo, idx) => {
+            const opt = document.createElement('option');
+            opt.value = String(idx);
+            opt.textContent = repo.full_name;
+            els.ghRepoSelect.appendChild(opt);
+          });
+
+          els.ghRepoSelect.value = '0';
+          const firstRepo = state.ghRepos[0];
+          state.ghSelectedRepo = firstRepo;
+          const [rOwner, rName] = firstRepo.full_name.split('/');
+          els.ghOwnerInput.value = rOwner;
+          els.ghRepoInput.value = rName;
+
+          await loadGitHubBranches(rOwner, rName, firstRepo.default_branch || '');
+          await browseGitHubContents(rOwner, rName, (els.ghPathInput.value || '').trim(), false);
+        } catch (err) {
+          setStatus(`GitHub 검색 실패: ${err && err.message ? err.message : '요청 오류'}`);
+        }
+      }
+
+      /**
+       * 선택된 GitHub 저장소와 폴더 경로에서 오디오 트랙을 불러옵니다.
+       */
+      async function handleLoadGitHubAudio() {
+        let owner = (els.ghOwnerInput.value || '').trim();
+        let repo = (els.ghRepoInput.value || '').trim();
+
+        if ((!owner || !repo) && state.ghSelectedRepo && state.ghSelectedRepo.full_name) {
+          const parts = state.ghSelectedRepo.full_name.split('/');
+          owner = owner || parts[0];
+          repo = repo || parts[1];
+        }
+
+        if (!owner || !repo) {
+          setStatus('Owner와 Repo를 입력하거나 저장소를 선택하세요.');
+          return;
+        }
+
+        try {
+          await browseGitHubContents(owner, repo, (els.ghPathInput.value || '').trim(), true);
+        } catch (err) {
+          setStatus(`GitHub 음악 불러오기 실패: ${err && err.message ? err.message : '요청 오류'}`);
+        }
+      }
+
+      /**
+       * 이벤트 리스너를 바인딩합니다.
+       */
+      function bindEvents() {
+        els.playPauseBtn.addEventListener('click', togglePlayPause);
+        els.prevBtn.addEventListener('click', playPrevious);
+        els.nextBtn.addEventListener('click', () => playNext(false));
+        els.shuffleBtn.addEventListener('click', toggleShuffle);
+        els.repeatBtn.addEventListener('click', cycleRepeatMode);
+        els.clearPlaylistBtn.addEventListener('click', clearPlaylist);
+        els.loadPlaylistJsonBtn.addEventListener('click', loadSameFolderPlaylistJson);
+        els.sameFolderForm.addEventListener('submit', handleCandidatePathsSubmit);
+        els.githubSearchForm.addEventListener('submit', handleGitHubSearch);
+        els.ghLoadAudioBtn.addEventListener('click', handleLoadGitHubAudio);
+
+        els.ghRepoSelect.addEventListener('change', async () => {
+          const idx = Number(els.ghRepoSelect.value);
+          const repo = Number.isInteger(idx) && state.ghRepos[idx] ? state.ghRepos[idx] : null;
+          if (!repo) return;
+          state.ghSelectedRepo = repo;
+          const [owner, repoName] = repo.full_name.split('/');
+          els.ghOwnerInput.value = owner;
+          els.ghRepoInput.value = repoName;
+          try {
+            await loadGitHubBranches(owner, repoName, repo.default_branch || '');
+            await browseGitHubContents(owner, repoName, (els.ghPathInput.value || '').trim(), false);
+          } catch (err) {
+            setStatus(`저장소 로드 실패: ${err.message}`);
+          }
+        });
+
+        els.ghBranchSelect.addEventListener('change', async () => {
+          const owner = (els.ghOwnerInput.value || '').trim();
+          const repoName = (els.ghRepoInput.value || '').trim();
+          if (!owner || !repoName) return;
+          try {
+            await browseGitHubContents(owner, repoName, (els.ghPathInput.value || '').trim(), false);
+          } catch (err) {
+            setStatus(`브랜치 전환 실패: ${err.message}`);
+          }
+        });
+
+        els.audio.addEventListener('loadedmetadata', () => {
+          if (Number.isFinite(els.audio.duration)) {
+            els.seekBar.max = String(els.audio.duration);
+            els.durationTime.textContent = formatTime(els.audio.duration);
+          } else {
+            els.seekBar.max = '100';
+            els.durationTime.textContent = '00:00';
+          }
+        });
+
+        els.audio.addEventListener('timeupdate', () => {
+          if (!state.isSeeking) {
+            els.seekBar.value = String(els.audio.currentTime || 0);
+          }
+          els.currentTime.textContent = formatTime(els.audio.currentTime);
+        });
+
+        els.seekBar.addEventListener('pointerdown', () => {
+          state.isSeeking = true;
+        });
+        els.seekBar.addEventListener('input', () => {
+          els.currentTime.textContent = formatTime(Number(els.seekBar.value));
+        });
+        els.seekBar.addEventListener('change', () => {
+          const t = Number(els.seekBar.value);
+          if (Number.isFinite(t) && Number.isFinite(els.audio.duration)) {
+            els.audio.currentTime = Math.min(Math.max(0, t), els.audio.duration);
+          }
+          state.isSeeking = false;
+        });
+        els.seekBar.addEventListener('pointerup', () => {
+          state.isSeeking = false;
+        });
+
+        els.audio.addEventListener('play', updateNowPlayingUI);
+        els.audio.addEventListener('pause', updateNowPlayingUI);
+        els.audio.addEventListener('ended', () => playNext(true));
+        els.audio.addEventListener('error', () => {
+          const track = state.tracks[state.currentIndex];
+          const detail = describeMediaError(els.audio.error);
+          if (!track) {
+            setStatus(`오디오 오류: ${detail}`);
+            return;
+          }
+          const steps = buildTrackCandidateSteps(track);
+          const hasMoreCandidates = (track.candidateIndex || 0) + 1 < steps.length;
+          if (hasMoreCandidates) {
+            return;
+          }
+          track.errorMessage = detail;
+          setStatus(`오디오 오류 (${track.displayPath || track.src}): ${detail}`);
+          updateNowPlayingUI();
+          renderPlaylist();
+        });
+
+        els.volumeBar.addEventListener('input', () => {
+          const v = Number(els.volumeBar.value);
+          els.audio.volume = v;
+          if (v > 0 && els.audio.muted) {
+            els.audio.muted = false;
+          }
+          syncVolumeUI();
+        });
+
+        els.muteBtn.addEventListener('click', () => {
+          els.audio.muted = !els.audio.muted;
+          syncVolumeUI();
+        });
+
+        els.filePicker.addEventListener('change', (e) => {
+          const files = e.target.files;
+          e.target.value = '';
+          if (files && files.length > 0) handleLocalFiles(files);
+        });
+
+        els.folderPicker.addEventListener('change', (e) => {
+          const files = e.target.files;
+          e.target.value = '';
+          if (files && files.length > 0) handleLocalFiles(files);
+        });
+
+        window.addEventListener('dragenter', (e) => {
+          if (!e.dataTransfer || !Array.from(e.dataTransfer.types || []).includes('Files')) return;
+          e.preventDefault();
+          state.dragCounter += 1;
+          els.loaderSection.classList.add('drop-active');
+        });
+
+        window.addEventListener('dragover', (e) => {
+          if (!e.dataTransfer || !Array.from(e.dataTransfer.types || []).includes('Files')) return;
+          e.preventDefault();
+          e.dataTransfer.dropEffect = 'copy';
+        });
+
+        window.addEventListener('dragleave', (e) => {
+          if (!e.dataTransfer || !Array.from(e.dataTransfer.types || []).includes('Files')) return;
+          e.preventDefault();
+          state.dragCounter = Math.max(0, state.dragCounter - 1);
+          if (state.dragCounter === 0) {
+            els.loaderSection.classList.remove('drop-active');
+          }
+        });
+
+        window.addEventListener('drop', async (e) => {
+          if (!e.dataTransfer || !Array.from(e.dataTransfer.types || []).includes('Files')) return;
+          e.preventDefault();
+          state.dragCounter = 0;
+          els.loaderSection.classList.remove('drop-active');
+          try {
+            const files = await collectDroppedFiles(e.dataTransfer);
+            handleLocalFiles(files);
+          } catch (err) {
+            setStatus(`드롭 파일 읽기 실패: ${err && err.message ? err.message : '오류'}`);
+          }
+        });
+
+        window.addEventListener('beforeunload', () => {
+          revokeAllObjectUrls();
+        });
+      }
+
+      // 초기 실행: 빈 플레이리스트로 시작
+      els.audio.volume = Number(els.volumeBar.value);
+      syncVolumeUI();
+      bindEvents();
+      setTracks([], false);
+    })();
+  </script>
+</body>
+</html>
